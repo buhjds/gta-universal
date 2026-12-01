@@ -1,0 +1,14 @@
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/9092e1b150985c4b/out/thiserror-9092e1b150985c4b.d: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/ade1340362a57320/out/private.rs
+
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/9092e1b150985c4b/out/libthiserror-9092e1b150985c4b.rlib: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/ade1340362a57320/out/private.rs
+
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/9092e1b150985c4b/out/libthiserror-9092e1b150985c4b.rmeta: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/ade1340362a57320/out/private.rs
+
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs:
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/ade1340362a57320/out/private.rs:
+
+# env-dep:OUT_DIR=/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/thiserror/ade1340362a57320/out

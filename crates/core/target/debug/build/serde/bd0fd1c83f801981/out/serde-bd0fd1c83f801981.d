@@ -1,0 +1,14 @@
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/bd0fd1c83f801981/out/serde-bd0fd1c83f801981.d: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/7cef039f7937d8ed/out/private.rs
+
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/bd0fd1c83f801981/out/libserde-bd0fd1c83f801981.rlib: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/7cef039f7937d8ed/out/private.rs
+
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/bd0fd1c83f801981/out/libserde-bd0fd1c83f801981.rmeta: /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/7cef039f7937d8ed/out/private.rs
+
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/home/buhjds/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/7cef039f7937d8ed/out/private.rs:
+
+# env-dep:OUT_DIR=/home/buhjds/Projects/gta-universal/crates/core/target/debug/build/serde/7cef039f7937d8ed/out
