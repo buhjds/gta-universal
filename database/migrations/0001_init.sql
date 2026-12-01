@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS launch_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     installation_id INTEGER REFERENCES installations(id) ON DELETE SET NULL,
     game_id TEXT NOT NULL,
+    game_title TEXT NOT NULL,
     started_at TEXT NOT NULL,
     ended_at TEXT,
     exit_code INTEGER,
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS launch_sessions (
     runtime_path TEXT,
     success INTEGER,
     error TEXT,
+    running INTEGER NOT NULL DEFAULT 0,
     log_excerpt TEXT
 );
 

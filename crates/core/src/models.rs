@@ -274,3 +274,16 @@ pub struct LaunchOutcome {
     pub launch_method: String,
     pub message: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticEvent {
+    pub id: i64,
+    pub action: String,
+    pub game_id: Option<String>,
+    pub runtime: Option<String>,
+    pub exit_code: Option<i32>,
+    pub message: String,
+    pub detail: Option<String>,
+    pub created_at: String,
+}

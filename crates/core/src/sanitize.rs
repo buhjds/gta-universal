@@ -62,7 +62,9 @@ pub fn validate_env(vars: &[EnvVar]) -> CoreResult<Vec<(String, String)>> {
             )));
         }
         if var.value.contains('\0') || key.contains('\0') {
-            return Err(CoreError::msg("Environment values cannot contain null bytes."));
+            return Err(CoreError::msg(
+                "Environment values cannot contain null bytes.",
+            ));
         }
         if var.value.len() > 8192 {
             return Err(CoreError::msg(format!("{key} is too long.")));
@@ -167,7 +169,10 @@ mod tests {
     #[test]
     fn splits_quoted_arguments() {
         let args = split_args(r#"--width 1920 --name "Los Santos" --safe"#).unwrap();
-        assert_eq!(args, vec!["--width", "1920", "--name", "Los Santos", "--safe"]);
+        assert_eq!(
+            args,
+            vec!["--width", "1920", "--name", "Los Santos", "--safe"]
+        );
     }
 
     #[test]
