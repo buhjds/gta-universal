@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, dialog, Menu } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 
 const REMOTE_PLAY_URL = 'https://xbox.com/remoteplay';
 const isDev = process.argv.includes('--dev');
@@ -11,10 +12,19 @@ let sidecar = null;
 let healthTimer = null;
 
 const SIDECAR_PORT = 8787;
+// Per-launch secret so only this app instance can call the sidecar.
+const SIDECAR_TOKEN = crypto.randomBytes(24).toString('hex');
+
+function sidecarFetch(pathname, opts = {}) {
+  return fetch(`http://127.0.0.1:${SIDECAR_PORT}${pathname}`, {
+    ...opts,
+    headers: { ...(opts.headers || {}), Authorization: `Bearer ${SIDECAR_TOKEN}` },
+  });
+}
 
 async function checkSidecarHealth() {
   try {
-    const res = await fetch(`http://127.0.0.1:${SIDECAR_PORT}/health`);
+    const res = await sidecarFetch('/health');
     return res.ok;
   } catch {
     return false;
@@ -52,7 +62,10 @@ function startSidecar() {
     return;
   }
   try {
-    sidecar = spawn(sidecarPath, [String(SIDECAR_PORT)], { stdio: 'inherit' });
+    sidecar = spawn(sidecarPath, [String(SIDECAR_PORT)], {
+      stdio: 'inherit',
+      env: { ...process.env, SIDECAR_TOKEN },
+    });
     sidecar.on('error', (err) => console.error('sidecar spawn error:', err.message));
     sidecar.on('exit', (code) => {
       console.error('sidecar exited with code', code);
@@ -106,6 +119,18 @@ function createMainWindow() {
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
 
+  // Keep the Remote Play child view sized to the window content area.
+  const syncRemoteBounds = () => {
+    if (remoteView && mainWindow && !mainWindow.isDestroyed()) {
+      remoteView.setBounds(mainWindow.getContentBounds());
+    }
+  };
+  mainWindow.on('resize', syncRemoteBounds);
+  mainWindow.on('maximize', syncRemoteBounds);
+  mainWindow.on('unmaximize', syncRemoteBounds);
+  mainWindow.on('enter-full-screen', syncRemoteBounds);
+  mainWindow.on('leave-full-screen', syncRemoteBounds);
+
   if (isDev) {
     mainWindow.loadURL('http://localhost:1420');
   } else if (app.isPackaged) {
@@ -117,18 +142,23 @@ function createMainWindow() {
   }
 
   mainWindow.on('closed', () => {
-    mainWindow = null;
+    // Tear down the child view before dropping the window reference.
     if (remoteView) {
-      try { mainWindow?.contentView?.removeChildView(remoteView); } catch {}
+      try { remoteView.webContents.close(); } catch {}
       remoteView = null;
     }
+    mainWindow = null;
   });
 }
 
 function openRemotePlayView() {
   if (!mainWindow) return;
   if (remoteView) {
-    mainWindow.contentView.addChildView(remoteView);
+    // Already open: just raise it (do not add a duplicate child view).
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.contentView.addChildView(remoteView);
+      remoteView.setBounds(mainWindow.getContentBounds());
+    }
     return;
   }
 
@@ -152,8 +182,11 @@ function openRemotePlayView() {
 }
 
 function closeRemotePlayView() {
-  if (remoteView && mainWindow) {
-    try { mainWindow.contentView.removeChildView(remoteView); } catch {}
+  if (remoteView) {
+    try { remoteView.webContents.close(); } catch {}
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.contentView.removeChildView(remoteView); } catch {}
+    }
     remoteView = null;
   }
 }
@@ -169,6 +202,8 @@ ipcMain.handle('remoteplay:close', () => {
 });
 
 ipcMain.handle('remoteplay:url', () => REMOTE_PLAY_URL);
+
+ipcMain.handle('sidecar:token', () => SIDECAR_TOKEN);
 
 ipcMain.handle('window:toggleMaximize', () => {
   if (!mainWindow) return false;

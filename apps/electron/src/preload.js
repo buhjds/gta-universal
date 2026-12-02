@@ -18,3 +18,7 @@ contextBridge.exposeInMainWorld('gtaWindow', {
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
 });
+
+contextBridge.exposeInMainWorld('gtaSidecar', {
+  getToken: () => ipcRenderer.invoke('sidecar:token'),
+});

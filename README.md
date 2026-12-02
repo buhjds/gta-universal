@@ -1,8 +1,17 @@
 # GTA Universal
 
-A lightweight, open-source desktop launcher and management platform for Grand Theft Auto games on Linux. Built with Rust, Tauri v2, React, and TypeScript.
+A lightweight, open-source desktop launcher and management platform for Grand Theft Auto games on Linux and Windows.
 
 GTA Universal helps you detect, organize, launch, and mod your legitimate GTA installations from a single polished interface.
+
+## Architecture
+
+GTA Universal has two interchangeable desktop shells that share the same React/TypeScript frontend and the same Rust core:
+
+- **Electron (primary desktop shell)** — `apps/electron`. Uses Chromium, so the in-app Xbox Remote Play (Beta) view can render WebRTC/H.264 streams. The Rust core runs as a localhost **sidecar** (`apps/sidecar`, `gta-universal-sidecar`) over an authenticated HTTP bridge (per-launch bearer token).
+- **Tauri v2 (preserved alternative)** — `apps/desktop/src-tauri`. Lightweight system-webview shell. Note: Linux WebKitGTK lacks WebRTC/H.264, so in-app Remote Play streaming is limited there.
+
+The shared Rust core lives in `crates/core` (detection, SQLite, mod manager, saves, metrics).
 
 ## Features
 
@@ -28,28 +37,42 @@ This application does **not** bundle, distribute, or download copyrighted GTA ga
 - Node.js 18+ and npm
 - Tauri v2 build dependencies for your distribution (e.g. `webkit2gtk4.1`, `libappindicator`, `librsvg`)
 
-## Building
+## Building & Packaging
 
+### Electron (primary)
 ```bash
-# Install frontend dependencies
-cd apps/desktop
-npm install
+# 1. Build the Rust sidecar (release for packaging)
+cargo build --release -p gta-universal-sidecar
 
-# Development run
-npm run tauri dev
+# 2. Build the frontend
+cd apps/desktop && npm install && npm run build
 
-# Production build
-npm run tauri build
+# 3. Run in development
+cd apps/electron && npm install
+SIDECAR_PATH=../../target/debug/gta-universal-sidecar npm start
+
+# 4. Package installers (AppImage, deb, rpm, Windows portable exe)
+npx electron-builder --linux AppImage --linux deb --linux rpm --win portable
 ```
 
-The Rust workspace can be checked/tested from the repository root:
+### Tauri (alternative)
+```bash
+cd apps/desktop
+npm install
+npm run tauri dev      # development
+npm run tauri build    # production bundles
+```
 
+### Rust checks (workspace root)
 ```bash
 cargo fmt --check
 cargo check --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
+
+## Remote Play (Beta)
+Remote Play streams games from **your own Xbox console** inside an in-app Chromium window (Electron only). It requires a Microsoft account, an Xbox with Remote Features enabled, and a supported connection. Microsoft does not officially support Linux; no authentication/DRM/anti-cheat is bypassed. See the in-app Remote Play page for setup steps.
 
 ## Usage
 

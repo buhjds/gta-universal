@@ -32,6 +32,9 @@ declare global {
       close: () => Promise<boolean>;
       url: () => Promise<string>;
     };
+    gtaSidecar?: {
+      getToken: () => Promise<string>;
+    };
     gtaDialog?: {
       pickFolder: (title?: string) => Promise<string | null>;
       pickFile: (opts?: { title?: string; filters?: FileFilter[] }) => Promise<string | null>;
@@ -40,12 +43,30 @@ declare global {
 }
 
 const SIDECAR_URL = 'http://127.0.0.1:8787/invoke';
+let cachedToken: string | null = null;
+
+async function getSidecarToken(): Promise<string | null> {
+  if (cachedToken) return cachedToken;
+  if (typeof window !== 'undefined' && window.gtaSidecar) {
+    try {
+      cachedToken = await window.gtaSidecar.getToken();
+      return cachedToken;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (typeof window !== 'undefined' && window.remotePlay) {
+    const token = await getSidecarToken();
     const res = await fetch(SIDECAR_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify({ command, args: args ?? {} }),
     });
     const json = await res.json();

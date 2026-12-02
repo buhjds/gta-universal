@@ -5,8 +5,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use gta_universal_core::db::{
-    CatalogGameRepo, Database, InstallationRepo, LibraryStatsRepo, ModCatalogRepo, ModConflictRepo,
-    ModDependencyRepo, ModDownloadRepo, ModFileBackupRepo, ModProfileRepo, ModRecordRepo,
+    CatalogGameRepo, Database, InstallationRepo, LibraryStatsRepo, ModCatalogRepo, ModProfileRepo,
     SaveBackupRepo,
 };
 use gta_universal_core::detection::{DetectionEngine, DetectionResult};
@@ -75,6 +74,28 @@ fn handle_request(mut request: tiny_http::Request) {
 
     if method == Method::Options {
         let _ = request.respond(empty_ok());
+        return;
+    }
+
+    // Per-launch bearer token: reject anything without the matching token.
+    let expected = std::env::var("SIDECAR_TOKEN").unwrap_or_default();
+    let auth = request
+        .headers()
+        .iter()
+        .find(|h| {
+            h.field
+                .as_str()
+                .as_str()
+                .eq_ignore_ascii_case("authorization")
+        })
+        .and_then(|h| {
+            h.value
+                .as_str()
+                .strip_prefix("Bearer ")
+                .map(|s| s.to_string())
+        });
+    if expected.is_empty() || auth.as_deref() != Some(expected.as_str()) {
+        let _ = request.respond(error_response("Unauthorized"));
         return;
     }
 
@@ -791,7 +812,7 @@ fn count_dir(dir: &Path) -> (i64, i64) {
 fn walkdir_limited(dir: &Path) -> Vec<fs::DirEntry> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
-    let mut depth = 0;
+    let depth = 0;
     while let Some(d) = stack.pop() {
         if depth > 4 {
             continue;
@@ -1035,9 +1056,15 @@ mod tests {
 
     #[test]
     fn source_from_path_detects_storefronts() {
-        assert_eq!(source_from_path(Path::new("/home/u/.steam/steamapps/common/GTA")), "steam");
+        assert_eq!(
+            source_from_path(Path::new("/home/u/.steam/steamapps/common/GTA")),
+            "steam"
+        );
         assert_eq!(source_from_path(Path::new("/games/GOG/GTA")), "gog");
-        assert_eq!(source_from_path(Path::new("/games/Rockstar/GTA")), "rockstar");
+        assert_eq!(
+            source_from_path(Path::new("/games/Rockstar/GTA")),
+            "rockstar"
+        );
         assert_eq!(source_from_path(Path::new("/home/u/Games/GTA")), "custom");
     }
 
