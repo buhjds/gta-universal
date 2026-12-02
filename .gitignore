@@ -1,25 +1,47 @@
-/target/
-/src-tauri/target/
-/node_modules/
-/dist/
-.DS_Store
+# Rust build outputs (recursive)
+**/target/
+target/
+
+# Node / frontend
+**/node_modules/
+node_modules/
+**/dist/
+dist/
+.vite/
+**/.vite/
+
+# Electron packaging outputs
+**/release/
+release/
+
+# Build caches / temp
+**/*.tsbuildinfo
 *.log
-.env
-.env.*
-!.env.example
-/src-tauri/gen/
+**/tmp/
+*.tmp
+*.spec
+.rpmbuild/
+**/rpmbuild/
+
+# Test / coverage
+coverage/
+playwright-report/
+test-results/
+
+# Local databases & secrets
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
-/coverage/
-.vite/
-playwright-report/
-test-results/
+.env
+.env.*
+!.env.example
 
-node_modules/
-dist/
-release/
-.vite/
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
 
-*.tsbuildinfo
+# Tauri generated
+/src-tauri/gen/

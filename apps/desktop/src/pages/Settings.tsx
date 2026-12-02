@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTheme } from '../theme/ThemeContext';
 import type { ThemeId } from '../theme';
+import { openFolder } from '../api/tauri';
 
 interface SettingsState {
   autoScan: boolean;
@@ -9,16 +10,16 @@ interface SettingsState {
   checkUpdates: boolean;
 }
 
-const defaultSettings: SettingsState = {
-  autoScan: true,
-  notifications: true,
-  minifyToTray: false,
-  checkUpdates: true,
-};
+export function Settings({ dbPath: dbPathProp }: { dbPath?: string } = {}) {
+  const defaultSettings: SettingsState = {
+    autoScan: true,
+    notifications: true,
+    minifyToTray: false,
+    checkUpdates: true,
+  };
 
-export function Settings() {
   const [settings, setSettings] = useState<SettingsState>(defaultSettings);
-  const [dbPath] = useState<string>('');
+  const dbPath = dbPathProp ?? '';
   const { currentTheme, setTheme, availableThemes } = useTheme();
 
   useEffect(() => {
@@ -143,7 +144,13 @@ export function Settings() {
                 readOnly
                 className="input flex-1 bg-dark-bg text-dark-muted"
               />
-              <button className="btn-secondary" disabled>
+              <button
+                className="btn-secondary"
+                disabled={!dbPath}
+                onClick={() => {
+                  if (dbPath) openFolder(dbPath).catch(() => {});
+                }}
+              >
                 Open Folder
               </button>
             </div>

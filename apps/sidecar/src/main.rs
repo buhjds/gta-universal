@@ -94,7 +94,7 @@ fn handle_request(mut request: tiny_http::Request) {
                 .strip_prefix("Bearer ")
                 .map(|s| s.to_string())
         });
-    if expected.is_empty() || auth.as_deref() != Some(expected.as_str()) {
+    if expected.is_empty() || !constant_time_eq(auth.as_deref().unwrap_or(""), &expected) {
         let _ = request.respond(error_response("Unauthorized"));
         return;
     }
@@ -135,6 +135,19 @@ fn empty_ok() -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_data(b"{}".to_vec())
         .with_status_code(StatusCode(200))
         .with_header(header)
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 fn arg_str<'a>(args: &'a serde_json::Value, key: &str) -> Option<&'a str> {
@@ -739,7 +752,7 @@ fn system_metrics() -> Result<SystemMetrics, String> {
     };
     let (used, total) = fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|c| {
+        .map(|c| {
             let mut t = 0u64;
             let mut a = 0u64;
             for line in c.lines() {
@@ -757,7 +770,7 @@ fn system_metrics() -> Result<SystemMetrics, String> {
                         .unwrap_or(0);
                 }
             }
-            Some((t.saturating_sub(a) * 1024, t * 1024))
+            (t.saturating_sub(a) * 1024, t * 1024)
         })
         .unwrap_or((0, 0));
     let mem_pct = if total > 0 {
@@ -1086,5 +1099,22 @@ mod tests {
         assert_eq!(out.confidence, "high");
         assert_eq!(out.source, "custom");
         assert!(out.executable_path.unwrap().ends_with("gta_sa.exe"));
+    }
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::constant_time_eq;
+
+    #[test]
+    fn constant_time_eq_matching() {
+        assert!(constant_time_eq("abc123", "abc123"));
+    }
+
+    #[test]
+    fn constant_time_eq_mismatch() {
+        assert!(!constant_time_eq("abc123", "abc124"));
+        assert!(!constant_time_eq("abc", "abcd"));
+        assert!(!constant_time_eq("", "abc"));
     }
 }

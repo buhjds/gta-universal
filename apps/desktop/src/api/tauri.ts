@@ -35,6 +35,9 @@ declare global {
     gtaSidecar?: {
       getToken: () => Promise<string>;
     };
+    gtaShell?: {
+      openPath: (p: string) => Promise<string>;
+    };
     gtaDialog?: {
       pickFolder: (title?: string) => Promise<string | null>;
       pickFile: (opts?: { title?: string; filters?: FileFilter[] }) => Promise<string | null>;
@@ -253,6 +256,14 @@ export async function listModFileBackups(
 
 export async function getModCatalogCategories(dbPath: string): Promise<string[]> {
   return invoke('get_mod_catalog_categories', { dbPath });
+}
+
+export async function openFolder(path: string): Promise<void> {
+  if (typeof window !== 'undefined' && window.gtaShell) {
+    await window.gtaShell.openPath(path);
+    return;
+  }
+  await invoke('open_folder', { path });
 }
 
 export async function launchGame(dbPath: string, installationId: number): Promise<string> {

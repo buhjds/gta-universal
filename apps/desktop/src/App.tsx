@@ -82,7 +82,7 @@ function App() {
       case 'remoteplay':
         return <RemotePlay />;
       case 'settings':
-        return <Settings />;
+        return <Settings dbPath={dbPath} />;
       default:
         return <Dashboard stats={stats} catalogCount={catalogCount} installationsCount={installationsCount} dbPath={dbPath} onRefresh={() => refreshStats(dbPath)} onNavigate={setActiveSection} />;
     }

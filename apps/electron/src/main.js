@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session, dialog, Menu } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, dialog, Menu, shell } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -14,6 +14,16 @@ let healthTimer = null;
 const SIDECAR_PORT = 8787;
 // Per-launch secret so only this app instance can call the sidecar.
 const SIDECAR_TOKEN = crypto.randomBytes(24).toString('hex');
+
+// Only the main app renderer (our preload) may call privileged IPC.
+function isTrustedSender(event) {
+  return (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event &&
+    event.sender === mainWindow.webContents
+  );
+}
 
 function sidecarFetch(pathname, opts = {}) {
   return fetch(`http://127.0.0.1:${SIDECAR_PORT}${pathname}`, {
@@ -117,6 +127,27 @@ function createMainWindow() {
     if (mainWindow) mainWindow.webContents.send('window:maximized', false);
   });
 
+  // Open external links in the default browser; never open untrusted windows in-app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // Keep the main window on the app's own content.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = mainWindow.webContents.getURL();
+    const sameOrigin = (u) => {
+      try {
+        return new URL(u).origin === new URL(current).origin;
+      } catch {
+        return false;
+      }
+    };
+    if (!sameOrigin(url)) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+
   mainWindow.once('ready-to-show', () => mainWindow.show());
 
   // Keep the Remote Play child view sized to the window content area.
@@ -191,22 +222,29 @@ function closeRemotePlayView() {
   }
 }
 
-ipcMain.handle('remoteplay:open', () => {
+ipcMain.handle('remoteplay:open', (event) => {
+  if (!isTrustedSender(event)) return REMOTE_PLAY_URL;
   openRemotePlayView();
   return REMOTE_PLAY_URL;
 });
 
-ipcMain.handle('remoteplay:close', () => {
+ipcMain.handle('remoteplay:close', (event) => {
+  if (!isTrustedSender(event)) return false;
   closeRemotePlayView();
   return true;
 });
 
 ipcMain.handle('remoteplay:url', () => REMOTE_PLAY_URL);
 
-ipcMain.handle('sidecar:token', () => SIDECAR_TOKEN);
+ipcMain.handle('sidecar:token', (event) => (isTrustedSender(event) ? SIDECAR_TOKEN : ''));
 
-ipcMain.handle('window:toggleMaximize', () => {
-  if (!mainWindow) return false;
+ipcMain.handle('shell:openPath', (event, p) => {
+  if (!isTrustedSender(event)) return 'unauthorized';
+  return shell.openPath(p);
+});
+
+ipcMain.handle('window:toggleMaximize', (event) => {
+  if (!isTrustedSender(event) || !mainWindow) return false;
   if (mainWindow.isMaximized()) {
     mainWindow.unmaximize();
     return false;
@@ -215,21 +253,18 @@ ipcMain.handle('window:toggleMaximize', () => {
   return true;
 });
 
-ipcMain.handle('window:isMaximized', () => {
-  return mainWindow ? mainWindow.isMaximized() : false;
-});
+ipcMain.handle('window:isMaximized', () => (mainWindow ? mainWindow.isMaximized() : false));
 
-ipcMain.handle('window:toggleFullscreen', () => {
-  if (!mainWindow) return false;
+ipcMain.handle('window:toggleFullscreen', (event) => {
+  if (!isTrustedSender(event) || !mainWindow) return false;
   mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
 });
 
-ipcMain.handle('window:isFullscreen', () => {
-  return mainWindow ? mainWindow.isFullScreen() : false;
-});
+ipcMain.handle('window:isFullscreen', () => (mainWindow ? mainWindow.isFullScreen() : false));
 
-ipcMain.handle('dialog:pickFolder', async (_e, title) => {
+ipcMain.handle('dialog:pickFolder', async (event, title) => {
+  if (!isTrustedSender(event)) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
     title: title || 'Select Folder',
     properties: ['openDirectory'],
@@ -237,7 +272,8 @@ ipcMain.handle('dialog:pickFolder', async (_e, title) => {
   return res.canceled ? null : res.filePaths[0];
 });
 
-ipcMain.handle('dialog:pickFile', async (_e, opts) => {
+ipcMain.handle('dialog:pickFile', async (event, opts) => {
+  if (!isTrustedSender(event)) return null;
   const filters = (opts && opts.filters) || [];
   const res = await dialog.showOpenDialog(mainWindow, {
     title: (opts && opts.title) || 'Select File',

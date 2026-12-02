@@ -22,3 +22,7 @@ contextBridge.exposeInMainWorld('gtaWindow', {
 contextBridge.exposeInMainWorld('gtaSidecar', {
   getToken: () => ipcRenderer.invoke('sidecar:token'),
 });
+
+contextBridge.exposeInMainWorld('gtaShell', {
+  openPath: (p) => ipcRenderer.invoke('shell:openPath', p),
+});

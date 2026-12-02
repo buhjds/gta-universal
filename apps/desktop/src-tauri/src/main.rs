@@ -36,6 +36,11 @@ fn remote_play_url() -> String {
 }
 
 #[tauri::command]
+async fn open_folder(path: String) -> Result<(), String> {
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn open_remote_play_window(app: tauri::AppHandle) -> Result<String, String> {
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -545,7 +550,7 @@ async fn get_system_metrics() -> Result<SystemMetrics, String> {
         // Memory from /proc/meminfo
         let (mem_used, mem_total) = fs::read_to_string("/proc/meminfo")
             .ok()
-            .and_then(|content| {
+            .map(|content| {
                 let mut total_kb = 0u64;
                 let mut avail_kb = 0u64;
                 for line in content.lines() {
@@ -563,7 +568,7 @@ async fn get_system_metrics() -> Result<SystemMetrics, String> {
                             .unwrap_or(0);
                     }
                 }
-                Some((total_kb.saturating_sub(avail_kb) * 1024, total_kb * 1024))
+                (total_kb.saturating_sub(avail_kb) * 1024, total_kb * 1024)
             })
             .unwrap_or((0, 0));
 
@@ -1349,6 +1354,7 @@ fn main() {
             open_remote_play,
             open_remote_play_window,
             remote_play_url,
+            open_folder,
             get_database_path,
             initialize_database,
             get_library_stats,
