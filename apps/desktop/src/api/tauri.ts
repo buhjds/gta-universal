@@ -62,7 +62,7 @@ async function getSidecarToken(): Promise<string | null> {
 }
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (typeof window !== 'undefined' && window.remotePlay) {
+  if (typeof window !== 'undefined' && window.gtaSidecar) {
     const token = await getSidecarToken();
     const res = await fetch(SIDECAR_URL, {
       method: 'POST',
@@ -294,14 +294,23 @@ export async function getSystemMetrics(): Promise<SystemMetrics> {
 }
 
 export async function openRemotePlay(): Promise<string> {
+  if (typeof window !== 'undefined' && window.remotePlay) {
+    return window.remotePlay.open();
+  }
   return invoke('open_remote_play');
 }
 
 export async function openRemotePlayWindow(): Promise<string> {
+  if (typeof window !== 'undefined' && window.remotePlay) {
+    return window.remotePlay.open();
+  }
   return invoke('open_remote_play_window');
 }
 
 export async function getRemotePlayUrl(): Promise<string> {
+  if (typeof window !== 'undefined' && window.remotePlay) {
+    return window.remotePlay.url();
+  }
   return invoke('remote_play_url');
 }
 
