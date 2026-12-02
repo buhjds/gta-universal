@@ -8,6 +8,7 @@ use crate::models::*;
 use crate::timeutil::now_iso;
 
 const MIGRATION_SQL: &str = include_str!("../../../database/migrations/0001_init.sql");
+const MIGRATION_002_SQL: &str = include_str!("../../../database/migrations/0002_mods.sql");
 
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
@@ -59,10 +60,20 @@ impl Database {
             |row| row.get(0),
         )?;
 
-        if applied == 0 {
+        // Migration 1: Initial schema
+        if applied < 1 {
             conn.execute_batch(MIGRATION_SQL)?;
             conn.execute(
                 "INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)",
+                params![now_iso()],
+            )?;
+        }
+
+        // Migration 2: Mod ecosystem tables
+        if applied < 2 {
+            conn.execute_batch(MIGRATION_002_SQL)?;
+            conn.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)",
                 params![now_iso()],
             )?;
         }
@@ -1072,6 +1083,819 @@ impl<'a> ModRecordRepo<'a> {
     }
 }
 
+pub struct ModCatalogRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModCatalogRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, entry: &ModCatalogEntry) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_catalog (
+                id, name, description, author, version, category, supported_games,
+                supported_versions, preview_image, source_url, download_url,
+                dependencies, tags, file_size_bytes, file_hash, is_official,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+            params![
+                entry.id,
+                entry.name,
+                entry.description,
+                entry.author,
+                entry.version,
+                entry.category,
+                json_vec!(&entry.supported_games),
+                entry.supported_versions,
+                entry.preview_image,
+                entry.source_url,
+                entry.download_url,
+                json_vec!(&entry.dependencies),
+                json_vec!(&entry.tags),
+                entry.file_size_bytes,
+                entry.file_hash,
+                entry.is_official as i64,
+                entry.created_at,
+                entry.updated_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(&self, id: &str) -> CoreResult<Option<ModCatalogEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, author, version, category, supported_games,
+                    supported_versions, preview_image, source_url, download_url,
+                    dependencies, tags, file_size_bytes, file_hash, is_official,
+                    created_at, updated_at
+             FROM mod_catalog WHERE id = ?",
+        )?;
+        let entry = stmt
+            .query_row(params![id], |row| {
+                Ok(ModCatalogEntry {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    author: row.get(3)?,
+                    version: row.get(4)?,
+                    category: row.get(5)?,
+                    supported_games: parse_json_vec!(row.get::<_, String>(6)?, Vec::new()),
+                    supported_versions: row.get(7)?,
+                    preview_image: row.get(8)?,
+                    source_url: row.get(9)?,
+                    download_url: row.get(10)?,
+                    dependencies: parse_json_vec!(row.get::<_, String>(11)?, Vec::new()),
+                    tags: parse_json_vec!(row.get::<_, String>(12)?, Vec::new()),
+                    file_size_bytes: row.get(13)?,
+                    file_hash: row.get(14)?,
+                    is_official: row.get::<_, i64>(15)? != 0,
+                    created_at: row.get(16)?,
+                    updated_at: row.get(17)?,
+                })
+            })
+            .optional()?;
+        Ok(entry)
+    }
+
+    pub fn list(&self, filters: Option<&ModCatalogFilters>) -> CoreResult<Vec<ModCatalogEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let mut query = String::from(
+            "SELECT id, name, description, author, version, category, supported_games,
+                    supported_versions, preview_image, source_url, download_url,
+                    dependencies, tags, file_size_bytes, file_hash, is_official,
+                    created_at, updated_at
+             FROM mod_catalog WHERE 1=1",
+        );
+        let mut params_vec: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+
+        if let Some(f) = filters {
+            if let Some(ref game_id) = f.game_id {
+                query.push_str(" AND json_each.value = ?");
+                params_vec.push(Box::new(game_id.clone()));
+            }
+            if let Some(ref category) = f.category {
+                query.push_str(" AND category = ?");
+                params_vec.push(Box::new(category.clone()));
+            }
+            if let Some(ref author) = f.author {
+                query.push_str(" AND author = ?");
+                params_vec.push(Box::new(author.clone()));
+            }
+            if let Some(ref search) = f.search {
+                query.push_str(" AND (name LIKE ? OR description LIKE ? OR author LIKE ?)");
+                let search_term = format!("%{}%", search);
+                params_vec.push(Box::new(search_term.clone()));
+                params_vec.push(Box::new(search_term.clone()));
+                params_vec.push(Box::new(search_term));
+            }
+            if f.official_only {
+                query.push_str(" AND is_official = 1");
+            }
+        }
+
+        query.push_str(" ORDER BY created_at DESC");
+
+        let mut stmt = conn.prepare(&query)?;
+        let params_slice: Vec<&dyn rusqlite::ToSql> =
+            params_vec.iter().map(|b| b.as_ref()).collect();
+        let entries = stmt
+            .query_map(params_slice.as_slice(), |row| {
+                Ok(ModCatalogEntry {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    author: row.get(3)?,
+                    version: row.get(4)?,
+                    category: row.get(5)?,
+                    supported_games: parse_json_vec!(row.get::<_, String>(6)?, Vec::new()),
+                    supported_versions: row.get(7)?,
+                    preview_image: row.get(8)?,
+                    source_url: row.get(9)?,
+                    download_url: row.get(10)?,
+                    dependencies: parse_json_vec!(row.get::<_, String>(11)?, Vec::new()),
+                    tags: parse_json_vec!(row.get::<_, String>(12)?, Vec::new()),
+                    file_size_bytes: row.get(13)?,
+                    file_hash: row.get(14)?,
+                    is_official: row.get::<_, i64>(15)? != 0,
+                    created_at: row.get(16)?,
+                    updated_at: row.get(17)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    pub fn list_by_game(&self, game_id: &str) -> CoreResult<Vec<ModCatalogEntry>> {
+        let filters = ModCatalogFilters {
+            game_id: Some(game_id.to_string()),
+            category: None,
+            author: None,
+            search: None,
+            installed_only: false,
+            official_only: false,
+        };
+        self.list(Some(&filters))
+    }
+
+    pub fn list_categories(&self) -> CoreResult<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT DISTINCT category FROM mod_catalog ORDER BY category")?;
+        let categories = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(categories)
+    }
+
+    pub fn update(&self, entry: &ModCatalogEntry) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"UPDATE mod_catalog SET
+                name = ?, description = ?, author = ?, version = ?, category = ?,
+                supported_games = ?, supported_versions = ?, preview_image = ?,
+                source_url = ?, download_url = ?, dependencies = ?, tags = ?,
+                file_size_bytes = ?, file_hash = ?, is_official = ?, updated_at = ?
+             WHERE id = ?"#,
+            params![
+                entry.name,
+                entry.description,
+                entry.author,
+                entry.version,
+                entry.category,
+                json_vec!(&entry.supported_games),
+                entry.supported_versions,
+                entry.preview_image,
+                entry.source_url,
+                entry.download_url,
+                json_vec!(&entry.dependencies),
+                json_vec!(&entry.tags),
+                entry.file_size_bytes,
+                entry.file_hash,
+                entry.is_official as i64,
+                entry.updated_at,
+                entry.id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_catalog WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub fn count(&self) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM mod_catalog", [], |row| row.get(0))?;
+        Ok(count)
+    }
+}
+
+pub struct ModProfileRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModProfileRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, profile: &ModProfile) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        let now = now_iso();
+        conn.execute(
+            r#"INSERT INTO mod_profiles (
+                game_id, installation_id, name, description, is_default, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)"#,
+            params![
+                profile.game_id,
+                profile.installation_id,
+                profile.name,
+                profile.description,
+                profile.is_default as i64,
+                now,
+                now,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn get(&self, id: i64) -> CoreResult<Option<ModProfile>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, game_id, installation_id, name, description, is_default, created_at, updated_at
+             FROM mod_profiles WHERE id = ?",
+        )?;
+        let profile = stmt
+            .query_row(params![id], |row| {
+                Ok(ModProfile {
+                    id: row.get(0)?,
+                    game_id: row.get(1)?,
+                    installation_id: row.get(2)?,
+                    name: row.get(3)?,
+                    description: row.get(4)?,
+                    is_default: row.get::<_, i64>(5)? != 0,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })
+            .optional()?;
+        Ok(profile)
+    }
+
+    pub fn list_by_installation(&self, installation_id: i64) -> CoreResult<Vec<ModProfile>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, game_id, installation_id, name, description, is_default, created_at, updated_at
+             FROM mod_profiles WHERE installation_id = ? ORDER BY is_default DESC, name ASC",
+        )?;
+        let profiles = stmt
+            .query_map(params![installation_id], |row| {
+                Ok(ModProfile {
+                    id: row.get(0)?,
+                    game_id: row.get(1)?,
+                    installation_id: row.get(2)?,
+                    name: row.get(3)?,
+                    description: row.get(4)?,
+                    is_default: row.get::<_, i64>(5)? != 0,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(profiles)
+    }
+
+    pub fn list_by_game(&self, game_id: &str) -> CoreResult<Vec<ModProfile>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, game_id, installation_id, name, description, is_default, created_at, updated_at
+             FROM mod_profiles WHERE game_id = ? ORDER BY is_default DESC, name ASC",
+        )?;
+        let profiles = stmt
+            .query_map(params![game_id], |row| {
+                Ok(ModProfile {
+                    id: row.get(0)?,
+                    game_id: row.get(1)?,
+                    installation_id: row.get(2)?,
+                    name: row.get(3)?,
+                    description: row.get(4)?,
+                    is_default: row.get::<_, i64>(5)? != 0,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(profiles)
+    }
+
+    pub fn get_default(&self, installation_id: i64) -> CoreResult<Option<ModProfile>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, game_id, installation_id, name, description, is_default, created_at, updated_at
+             FROM mod_profiles WHERE installation_id = ? AND is_default = 1 LIMIT 1",
+        )?;
+        let profile = stmt
+            .query_row(params![installation_id], |row| {
+                Ok(ModProfile {
+                    id: row.get(0)?,
+                    game_id: row.get(1)?,
+                    installation_id: row.get(2)?,
+                    name: row.get(3)?,
+                    description: row.get(4)?,
+                    is_default: row.get::<_, i64>(5)? != 0,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })
+            .optional()?;
+        Ok(profile)
+    }
+
+    pub fn update(&self, profile: &ModProfile) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"UPDATE mod_profiles SET
+                game_id = ?, installation_id = ?, name = ?, description = ?,
+                is_default = ?, updated_at = ?
+             WHERE id = ?"#,
+            params![
+                profile.game_id,
+                profile.installation_id,
+                profile.name,
+                profile.description,
+                profile.is_default as i64,
+                now_iso(),
+                profile.id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_default(&self, installation_id: i64, profile_id: i64) -> CoreResult<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE mod_profiles SET is_default = 0 WHERE installation_id = ?",
+            params![installation_id],
+        )?;
+        tx.execute(
+            "UPDATE mod_profiles SET is_default = 1, updated_at = ? WHERE id = ?",
+            params![now_iso(), profile_id],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_profiles WHERE id = ?", params![id])?;
+        Ok(())
+    }
+}
+
+pub struct ModProfileEntryRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModProfileEntryRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, entry: &ModProfileEntry) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_profile_entries (
+                profile_id, mod_record_id, enabled, load_order, created_at
+            ) VALUES (?, ?, ?, ?, ?)"#,
+            params![
+                entry.profile_id,
+                entry.mod_record_id,
+                entry.enabled as i64,
+                entry.load_order,
+                entry.created_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn list_by_profile(&self, profile_id: i64) -> CoreResult<Vec<ModProfileEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, profile_id, mod_record_id, enabled, load_order, created_at
+             FROM mod_profile_entries WHERE profile_id = ? ORDER BY load_order ASC",
+        )?;
+        let entries = stmt
+            .query_map(params![profile_id], |row| {
+                Ok(ModProfileEntry {
+                    id: row.get(0)?,
+                    profile_id: row.get(1)?,
+                    mod_record_id: row.get(2)?,
+                    enabled: row.get::<_, i64>(3)? != 0,
+                    load_order: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    pub fn update(&self, entry: &ModProfileEntry) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"UPDATE mod_profile_entries SET
+                enabled = ?, load_order = ?
+             WHERE id = ?"#,
+            params![entry.enabled as i64, entry.load_order, entry.id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_profile_entries WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub fn delete_by_profile(&self, profile_id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM mod_profile_entries WHERE profile_id = ?",
+            params![profile_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn bulk_insert(&self, entries: &[ModProfileEntry]) -> CoreResult<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        for entry in entries {
+            tx.execute(
+                r#"INSERT INTO mod_profile_entries (
+                    profile_id, mod_record_id, enabled, load_order, created_at
+                ) VALUES (?, ?, ?, ?, ?)"#,
+                params![
+                    entry.profile_id,
+                    entry.mod_record_id,
+                    entry.enabled as i64,
+                    entry.load_order,
+                    entry.created_at,
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+pub struct ModFileBackupRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModFileBackupRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, backup: &ModFileBackup) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_file_backups (
+                mod_record_id, original_path, backup_path, file_hash, file_size_bytes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)"#,
+            params![
+                backup.mod_record_id,
+                backup.original_path,
+                backup.backup_path,
+                backup.file_hash,
+                backup.file_size_bytes,
+                backup.created_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn list_by_mod(&self, mod_record_id: i64) -> CoreResult<Vec<ModFileBackup>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, mod_record_id, original_path, backup_path, file_hash, file_size_bytes, created_at
+             FROM mod_file_backups WHERE mod_record_id = ? ORDER BY created_at DESC",
+        )?;
+        let backups = stmt
+            .query_map(params![mod_record_id], |row| {
+                Ok(ModFileBackup {
+                    id: row.get(0)?,
+                    mod_record_id: row.get(1)?,
+                    original_path: row.get(2)?,
+                    backup_path: row.get(3)?,
+                    file_hash: row.get(4)?,
+                    file_size_bytes: row.get(5)?,
+                    created_at: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(backups)
+    }
+
+    pub fn delete(&self, id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_file_backups WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub fn delete_by_mod(&self, mod_record_id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM mod_file_backups WHERE mod_record_id = ?",
+            params![mod_record_id],
+        )?;
+        Ok(())
+    }
+}
+
+pub struct ModDependencyRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModDependencyRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, dep: &ModDependency) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_dependencies (
+                mod_record_id, required_mod_catalog_id, required_version, is_optional, created_at
+            ) VALUES (?, ?, ?, ?, ?)"#,
+            params![
+                dep.mod_record_id,
+                dep.required_mod_catalog_id,
+                dep.required_version,
+                dep.is_optional as i64,
+                dep.created_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn list_by_mod(&self, mod_record_id: i64) -> CoreResult<Vec<ModDependency>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, mod_record_id, required_mod_catalog_id, required_version, is_optional, created_at
+             FROM mod_dependencies WHERE mod_record_id = ?",
+        )?;
+        let deps = stmt
+            .query_map(params![mod_record_id], |row| {
+                Ok(ModDependency {
+                    id: row.get(0)?,
+                    mod_record_id: row.get(1)?,
+                    required_mod_catalog_id: row.get(2)?,
+                    required_version: row.get(3)?,
+                    is_optional: row.get::<_, i64>(4)? != 0,
+                    created_at: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(deps)
+    }
+
+    pub fn delete(&self, id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_dependencies WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub fn delete_by_mod(&self, mod_record_id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM mod_dependencies WHERE mod_record_id = ?",
+            params![mod_record_id],
+        )?;
+        Ok(())
+    }
+}
+
+pub struct ModConflictRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModConflictRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, conflict: &ModConflict) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_conflicts (
+                mod_record_id, conflicting_mod_record_id, conflict_type, description, severity, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)"#,
+            params![
+                conflict.mod_record_id,
+                conflict.conflicting_mod_record_id,
+                conflict.conflict_type,
+                conflict.description,
+                conflict.severity,
+                conflict.created_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn list_by_mod(&self, mod_record_id: i64) -> CoreResult<Vec<ModConflict>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, mod_record_id, conflicting_mod_record_id, conflict_type, description, severity, created_at
+             FROM mod_conflicts WHERE mod_record_id = ?",
+        )?;
+        let conflicts = stmt
+            .query_map(params![mod_record_id], |row| {
+                Ok(ModConflict {
+                    id: row.get(0)?,
+                    mod_record_id: row.get(1)?,
+                    conflicting_mod_record_id: row.get(2)?,
+                    conflict_type: row.get(3)?,
+                    description: row.get(4)?,
+                    severity: row.get(5)?,
+                    created_at: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(conflicts)
+    }
+
+    pub fn list_all_for_game(&self, game_id: &str) -> CoreResult<Vec<ModConflict>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            r#"SELECT c.id, c.mod_record_id, c.conflicting_mod_record_id, c.conflict_type, c.description, c.severity, c.created_at
+             FROM mod_conflicts c
+             JOIN mods m ON c.mod_record_id = m.id
+             WHERE m.game_id = ?"#,
+        )?;
+        let conflicts = stmt
+            .query_map(params![game_id], |row| {
+                Ok(ModConflict {
+                    id: row.get(0)?,
+                    mod_record_id: row.get(1)?,
+                    conflicting_mod_record_id: row.get(2)?,
+                    conflict_type: row.get(3)?,
+                    description: row.get(4)?,
+                    severity: row.get(5)?,
+                    created_at: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(conflicts)
+    }
+
+    pub fn delete(&self, id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM mod_conflicts WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub fn delete_by_mod(&self, mod_record_id: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM mod_conflicts WHERE mod_record_id = ?",
+            params![mod_record_id],
+        )?;
+        Ok(())
+    }
+}
+
+pub struct ModDownloadRepo<'a> {
+    conn: &'a Arc<Mutex<Connection>>,
+}
+
+impl<'a> ModDownloadRepo<'a> {
+    pub fn new(conn: &'a Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    pub fn insert(&self, download: &ModDownload) -> CoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT INTO mod_downloads (
+                mod_catalog_id, game_id, installation_id, status, progress_percent,
+                bytes_downloaded, total_bytes, error_message, destination_path,
+                started_at, completed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+            params![
+                download.mod_catalog_id,
+                download.game_id,
+                download.installation_id,
+                download.status,
+                download.progress_percent,
+                download.bytes_downloaded,
+                download.total_bytes,
+                download.error_message,
+                download.destination_path,
+                download.started_at,
+                download.completed_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn get(&self, id: i64) -> CoreResult<Option<ModDownload>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, mod_catalog_id, game_id, installation_id, status, progress_percent,
+                    bytes_downloaded, total_bytes, error_message, destination_path,
+                    started_at, completed_at
+             FROM mod_downloads WHERE id = ?",
+        )?;
+        let download = stmt
+            .query_row(params![id], |row| {
+                Ok(ModDownload {
+                    id: row.get(0)?,
+                    mod_catalog_id: row.get(1)?,
+                    game_id: row.get(2)?,
+                    installation_id: row.get(3)?,
+                    status: row.get(4)?,
+                    progress_percent: row.get(5)?,
+                    bytes_downloaded: row.get(6)?,
+                    total_bytes: row.get(7)?,
+                    error_message: row.get(8)?,
+                    destination_path: row.get(9)?,
+                    started_at: row.get(10)?,
+                    completed_at: row.get(11)?,
+                })
+            })
+            .optional()?;
+        Ok(download)
+    }
+
+    pub fn list_by_game(&self, game_id: &str, limit: usize) -> CoreResult<Vec<ModDownload>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, mod_catalog_id, game_id, installation_id, status, progress_percent,
+                    bytes_downloaded, total_bytes, error_message, destination_path,
+                    started_at, completed_at
+             FROM mod_downloads WHERE game_id = ? ORDER BY started_at DESC LIMIT ?",
+        )?;
+        let downloads = stmt
+            .query_map(params![game_id, limit as i64], |row| {
+                Ok(ModDownload {
+                    id: row.get(0)?,
+                    mod_catalog_id: row.get(1)?,
+                    game_id: row.get(2)?,
+                    installation_id: row.get(3)?,
+                    status: row.get(4)?,
+                    progress_percent: row.get(5)?,
+                    bytes_downloaded: row.get(6)?,
+                    total_bytes: row.get(7)?,
+                    error_message: row.get(8)?,
+                    destination_path: row.get(9)?,
+                    started_at: row.get(10)?,
+                    completed_at: row.get(11)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(downloads)
+    }
+
+    pub fn update_status(
+        &self,
+        id: i64,
+        status: &str,
+        progress: Option<i32>,
+        error: Option<&str>,
+    ) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        let completed_at = if status == "completed" || status == "failed" || status == "cancelled" {
+            Some(now_iso())
+        } else {
+            None
+        };
+        conn.execute(
+            r#"UPDATE mod_downloads SET
+                status = ?, progress_percent = ?, error_message = ?, completed_at = ?
+             WHERE id = ?"#,
+            params![status, progress, error, completed_at, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_progress(&self, id: i64, progress: i32, bytes: i64) -> CoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE mod_downloads SET progress_percent = ?, bytes_downloaded = ? WHERE id = ?",
+            params![progress, bytes, id],
+        )?;
+        Ok(())
+    }
+}
+
 pub struct NotificationRepo<'a> {
     conn: &'a Arc<Mutex<Connection>>,
 }
@@ -2034,18 +2858,18 @@ mod tests {
         let conn = conn.lock().unwrap();
 
         let version: i64 = conn
-            .query_row("SELECT version FROM schema_migrations", [], |row| {
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
 
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 2);
     }
 
     #[test]

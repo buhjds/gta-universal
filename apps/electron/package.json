@@ -1,0 +1,21 @@
+{
+  "name": "gta-universal-electron",
+  "version": "0.1.0",
+  "description": "GTA Universal — Electron shell with in-app Chromium Remote Play",
+  "main": "src/main.js",
+  "author": "GTA Universal contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/buhjds/gta-universal",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build:frontend": "cd ../desktop && npm run build",
+    "build:sidecar": "cd ../.. && cargo build --release -p gta-universal-sidecar",
+    "pack": "electron-builder --linux rpm AppImage",
+    "postinstall": "electron-builder install-app-deps || true"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

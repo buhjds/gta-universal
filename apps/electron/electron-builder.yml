@@ -1,0 +1,30 @@
+appId: com.gta-universal.desktop
+productName: GTA Universal
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/**
+  - package.json
+extraResources:
+  - from: ../../target/release/gta-universal-sidecar
+    to: gta-universal-sidecar
+    filter: [gta-universal-sidecar]
+  - from: ../desktop/dist
+    to: desktop/dist
+    filter: ["**/*"]
+  - from: build/icon-256.png
+    to: icons/icon-256.png
+    filter: [icon-256.png]
+win:
+  icon: build/icon.ico
+linux:
+  target:
+    - rpm
+    - AppImage
+  category: Game
+  maintainer: GTA Universal contributors
+  vendor: GTA Universal
+  icon: build
+rpm:
+  fpm: ["--rpm-dist", "fedora"]

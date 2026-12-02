@@ -165,6 +165,105 @@ pub struct ModRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ModCatalogEntry {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub author: String,
+    pub version: String,
+    pub category: String,
+    pub supported_games: Vec<String>,
+    pub supported_versions: String,
+    pub preview_image: Option<String>,
+    pub source_url: String,
+    pub download_url: Option<String>,
+    pub dependencies: Vec<String>,
+    pub tags: Vec<String>,
+    pub file_size_bytes: Option<i64>,
+    pub file_hash: Option<String>,
+    pub is_official: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProfile {
+    pub id: i64,
+    pub game_id: String,
+    pub installation_id: i64,
+    pub name: String,
+    pub description: String,
+    pub is_default: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProfileEntry {
+    pub id: i64,
+    pub profile_id: i64,
+    pub mod_record_id: i64,
+    pub enabled: bool,
+    pub load_order: i32,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModFileBackup {
+    pub id: i64,
+    pub mod_record_id: i64,
+    pub original_path: String,
+    pub backup_path: String,
+    pub file_hash: Option<String>,
+    pub file_size_bytes: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModDependency {
+    pub id: i64,
+    pub mod_record_id: i64,
+    pub required_mod_catalog_id: String,
+    pub required_version: Option<String>,
+    pub is_optional: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModConflict {
+    pub id: i64,
+    pub mod_record_id: i64,
+    pub conflicting_mod_record_id: i64,
+    pub conflict_type: String,
+    pub description: String,
+    pub severity: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModDownload {
+    pub id: i64,
+    pub mod_catalog_id: String,
+    pub game_id: String,
+    pub installation_id: Option<i64>,
+    pub status: String,
+    pub progress_percent: i32,
+    pub bytes_downloaded: i64,
+    pub total_bytes: Option<i64>,
+    pub error_message: Option<String>,
+    pub destination_path: Option<String>,
+    pub started_at: String,
+    pub completed_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppNotification {
     pub id: i64,
     pub level: String,
@@ -286,4 +385,131 @@ pub struct DiagnosticEvent {
     pub message: String,
     pub detail: Option<String>,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallModRequest {
+    pub mod_catalog_id: String,
+    pub game_id: String,
+    pub installation_id: i64,
+    pub target_profile_id: Option<i64>,
+    pub auto_enable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModInstallResult {
+    pub mod_record_id: i64,
+    pub installed_files: Vec<String>,
+    pub backups_created: Vec<ModFileBackup>,
+    pub warnings: Vec<String>,
+    pub dependencies_resolved: Vec<ModDependency>,
+    pub conflicts_detected: Vec<ModConflict>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateModProfileRequest {
+    pub game_id: String,
+    pub installation_id: i64,
+    pub name: String,
+    pub description: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchModProfileRequest {
+    pub profile_id: i64,
+    pub game_id: String,
+    pub installation_id: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProfileWithEntries {
+    pub profile: ModProfile,
+    pub entries: Vec<ModProfileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModCatalogFilters {
+    pub game_id: Option<String>,
+    pub category: Option<String>,
+    pub author: Option<String>,
+    pub search: Option<String>,
+    pub installed_only: bool,
+    pub official_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ModCategory {
+    Graphics,
+    Vehicles,
+    Weapons,
+    Gameplay,
+    Characters,
+    Maps,
+    Audio,
+    Weather,
+    QualityOfLife,
+    Trainers,
+    Scripts,
+    Tools,
+}
+
+impl ModCategory {
+    pub fn all() -> Vec<ModCategory> {
+        vec![
+            ModCategory::Graphics,
+            ModCategory::Vehicles,
+            ModCategory::Weapons,
+            ModCategory::Gameplay,
+            ModCategory::Characters,
+            ModCategory::Maps,
+            ModCategory::Audio,
+            ModCategory::Weather,
+            ModCategory::QualityOfLife,
+            ModCategory::Trainers,
+            ModCategory::Scripts,
+            ModCategory::Tools,
+        ]
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ModCategory::Graphics => "graphics",
+            ModCategory::Vehicles => "vehicles",
+            ModCategory::Weapons => "weapons",
+            ModCategory::Gameplay => "gameplay",
+            ModCategory::Characters => "characters",
+            ModCategory::Maps => "maps",
+            ModCategory::Audio => "audio",
+            ModCategory::Weather => "weather",
+            ModCategory::QualityOfLife => "quality_of_life",
+            ModCategory::Trainers => "trainers",
+            ModCategory::Scripts => "scripts",
+            ModCategory::Tools => "tools",
+        }
+    }
+
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            ModCategory::Graphics => "Graphics",
+            ModCategory::Vehicles => "Vehicles",
+            ModCategory::Weapons => "Weapons",
+            ModCategory::Gameplay => "Gameplay",
+            ModCategory::Characters => "Characters",
+            ModCategory::Maps => "Maps & Locations",
+            ModCategory::Audio => "Audio",
+            ModCategory::Weather => "Weather",
+            ModCategory::QualityOfLife => "Quality of Life",
+            ModCategory::Trainers => "Trainers",
+            ModCategory::Scripts => "Scripts",
+            ModCategory::Tools => "Tools",
+        }
+    }
 }

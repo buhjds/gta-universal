@@ -16,3 +16,8 @@
 .vite/
 playwright-report/
 test-results/
+
+node_modules/
+dist/
+release/
+.vite/

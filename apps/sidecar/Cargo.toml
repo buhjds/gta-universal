@@ -1,0 +1,15 @@
+[package]
+name = "gta-universal-sidecar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "gta-universal-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+gta-universal-core = { path = "../../crates/core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tiny_http = { workspace = true }

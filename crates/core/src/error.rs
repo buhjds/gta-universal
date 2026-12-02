@@ -10,6 +10,14 @@ pub enum CoreError {
     Io(#[from] std::io::Error),
     #[error("invalid data: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("archive error: {0}")]
+    Archive(#[from] zip::result::ZipError),
+    #[error("network error: {0}")]
+    Network(#[from] reqwest::Error),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
 }
 
 impl CoreError {
